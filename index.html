@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>CAD VR Viewer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <style>
+    body {
+      margin: 0;
+      overflow: hidden;
+      font-family: sans-serif;
+      background: #f0f0f0;
+    }
+    #ui {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      z-index: 10;
+      display: flex;
+      gap: 10px;
+      background: rgba(255, 255, 255, 0.8);
+      padding: 8px 12px;
+      border-radius: 8px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+    #ui input[type="file"] {
+      cursor: pointer;
+    }
+    #ui button {
+      cursor: pointer;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 4px;
+      background: #1976d2;
+      color: white;
+      font-weight: bold;
+    }
+    #ui button:hover {
+      background: #115293;
+    }
+    canvas { display: block; }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <input type="file" id="fileInput" accept=".gltf,.glb" />
+    <button id="clearBtn">Clear</button>
+  </div>
+
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
