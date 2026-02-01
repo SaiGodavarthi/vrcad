@@ -5,42 +5,37 @@ import { GLTFLoader } from "./libs/GLTFLoader.js";
    SCENE
 ========================= */
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0xf2f2f2);
+scene.background = new THREE.Color(0xf0f0f0);
 
 /* =========================
-   CAMERA (MOBILE SAFE)
+   CAMERA (FIXED)
 ========================= */
 const camera = new THREE.PerspectiveCamera(
   60,
   window.innerWidth / window.innerHeight,
-  0.01,
-  50
+  0.1,
+  100
 );
-camera.position.set(0, 0, 2.5);
+camera.position.set(0, 0, 3);
 camera.lookAt(0, 0, 0);
 
 /* =========================
-   RENDERER (MOBILE HARDENED)
+   RENDERER + XR
 ========================= */
-const renderer = new THREE.WebGLRenderer({
-  antialias: true,
-  precision: "mediump"
-});
+const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.setPixelRatio(window.devicePixelRatio);
 renderer.xr.enabled = true;
-renderer.outputEncoding = THREE.sRGBEncoding;
-renderer.physicallyCorrectLights = false;
 document.body.appendChild(renderer.domElement);
 
 /* =========================
-   LIGHTING (SIMPLE & SAFE)
+   LIGHTING
 ========================= */
-scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+scene.add(new THREE.AmbientLight(0xffffff, 0.6));
 
-const light = new THREE.DirectionalLight(0xffffff, 0.6);
-light.position.set(5, 5, 5);
-scene.add(light);
+const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+dirLight.position.set(5, 5, 5);
+scene.add(dirLight);
 
 /* =========================
    MODEL GROUP
@@ -48,147 +43,177 @@ scene.add(light);
 const modelGroup = new THREE.Group();
 scene.add(modelGroup);
 
-let currentModel = null;
+// Optional debug axes
+scene.add(new THREE.AxesHelper(1));
 
 /* =========================
-   ROTATION STATE
+   ROTATION + ZOOM STATE
 ========================= */
-let dragging = false;
+let isDragging = false;
 let lastX = 0;
 let lastY = 0;
-const ROT_SPEED = 0.005;
+
+const ROTATION_SPEED = 0.005;
 const MIN_SCALE = 0.2;
 const MAX_SCALE = 3;
 
 /* =========================
-   ROTATION (QUATERNION)
+   ROTATION HELPERS (QUATERNION)
 ========================= */
-function rotateModel(dx, dy) {
-  const qx = new THREE.Quaternion();
-  const qy = new THREE.Quaternion();
+function rotateModel(deltaX, deltaY) {
+  const qY = new THREE.Quaternion();
+  const qX = new THREE.Quaternion();
 
-  qy.setFromAxisAngle(new THREE.Vector3(0, 1, 0), dx * ROT_SPEED);
-  qx.setFromAxisAngle(new THREE.Vector3(1, 0, 0), dy * ROT_SPEED);
+  qY.setFromAxisAngle(new THREE.Vector3(0, 1, 0), deltaX * ROTATION_SPEED);
+  qX.setFromAxisAngle(new THREE.Vector3(1, 0, 0), deltaY * ROTATION_SPEED);
 
-  modelGroup.quaternion.premultiply(qy);
-  modelGroup.quaternion.premultiply(qx);
+  modelGroup.quaternion.premultiply(qY);
+  modelGroup.quaternion.premultiply(qX);
 }
 
 /* =========================
-   MOUSE INPUT
+   MOUSE ROTATION
 ========================= */
 window.addEventListener("mousedown", (e) => {
-  dragging = true;
+  isDragging = true;
   lastX = e.clientX;
   lastY = e.clientY;
 });
 
 window.addEventListener("mousemove", (e) => {
-  if (!dragging) return;
-  rotateModel(e.clientX - lastX, e.clientY - lastY);
+  if (!isDragging) return;
+
+  const dx = e.clientX - lastX;
+  const dy = e.clientY - lastY;
+
+  rotateModel(dx, dy);
+
   lastX = e.clientX;
   lastY = e.clientY;
 });
 
-window.addEventListener("mouseup", () => dragging = false);
+window.addEventListener("mouseup", () => {
+  isDragging = false;
+});
 
 /* =========================
-   TOUCH INPUT
+   TOUCH ROTATION (MOBILE)
 ========================= */
 window.addEventListener("touchstart", (e) => {
   if (e.touches.length === 1) {
-    dragging = true;
+    isDragging = true;
     lastX = e.touches[0].clientX;
     lastY = e.touches[0].clientY;
   }
 });
 
 window.addEventListener("touchmove", (e) => {
-  if (!dragging || e.touches.length !== 1) return;
-  rotateModel(
-    e.touches[0].clientX - lastX,
-    e.touches[0].clientY - lastY
-  );
+  if (!isDragging || e.touches.length !== 1) return;
+
+  const dx = e.touches[0].clientX - lastX;
+  const dy = e.touches[0].clientY - lastY;
+
+  rotateModel(dx, dy);
+
   lastX = e.touches[0].clientX;
   lastY = e.touches[0].clientY;
 });
 
-window.addEventListener("touchend", () => dragging = false);
+window.addEventListener("touchend", () => {
+  isDragging = false;
+});
 
 /* =========================
    ZOOM (MOUSE + PINCH)
 ========================= */
-window.addEventListener("wheel", (e) => {
-  e.preventDefault();
-  const factor = 1 + e.deltaY * -0.001;
-  modelGroup.scale.multiplyScalar(factor);
-  modelGroup.scale.clampScalar(MIN_SCALE, MAX_SCALE);
-}, { passive: false });
+window.addEventListener(
+  "wheel",
+  (e) => {
+    e.preventDefault();
 
-let lastPinch = 0;
+    const factor = 1 + e.deltaY * -0.001;
+    modelGroup.scale.multiplyScalar(factor);
+
+    modelGroup.scale.clampScalar(MIN_SCALE, MAX_SCALE);
+  },
+  { passive: false }
+);
+
+let lastPinchDistance = 0;
+
 window.addEventListener("touchmove", (e) => {
   if (e.touches.length === 2) {
     const dx = e.touches[0].clientX - e.touches[1].clientX;
     const dy = e.touches[0].clientY - e.touches[1].clientY;
-    const dist = Math.sqrt(dx * dx + dy * dy);
-    if (lastPinch) {
-      const factor = 1 + (dist - lastPinch) * 0.002;
+    const distance = Math.sqrt(dx * dx + dy * dy);
+
+    if (lastPinchDistance !== 0) {
+      const factor = 1 + (distance - lastPinchDistance) * 0.002;
       modelGroup.scale.multiplyScalar(factor);
       modelGroup.scale.clampScalar(MIN_SCALE, MAX_SCALE);
     }
-    lastPinch = dist;
+
+    lastPinchDistance = distance;
   }
 });
-window.addEventListener("touchend", () => lastPinch = 0);
+
+window.addEventListener("touchend", () => {
+  lastPinchDistance = 0;
+});
 
 /* =========================
-   FILE LOADING (GLB SAFE)
+   FILE UPLOAD (MOBILE-SAFE)
 ========================= */
 const loader = new GLTFLoader();
+let currentModel = null;
+
 const fileInput = document.getElementById("fileInput");
 const clearBtn = document.getElementById("clearBtn");
 
-fileInput.addEventListener("change", (e) => {
-  const file = e.target.files[0];
+fileInput.addEventListener("change", (event) => {
+  const file = event.target.files[0];
   if (!file) return;
 
   const reader = new FileReader();
-  reader.onload = () => {
-    loader.parse(reader.result, "", (gltf) => {
 
-      if (currentModel) modelGroup.remove(currentModel);
-      currentModel = gltf.scene;
+  reader.onload = (e) => {
+    const data = e.target.result;
 
-      // FORCE MOBILE-SAFE MATERIALS
-      currentModel.traverse((child) => {
-        if (child.isMesh) {
-          child.material = new THREE.MeshStandardMaterial({
-            color: 0xcccccc,
-            metalness: 0.1,
-            roughness: 0.8
-          });
+    loader.parse(
+      data,
+      "",
+      (gltf) => {
+        if (currentModel) {
+          modelGroup.remove(currentModel);
         }
-      });
 
-      // CENTER + SCALE
-      const box = new THREE.Box3().setFromObject(currentModel);
-      const size = box.getSize(new THREE.Vector3());
-      const center = box.getCenter(new THREE.Vector3());
-      currentModel.position.sub(center);
+        currentModel = gltf.scene;
 
-      const maxDim = Math.max(size.x, size.y, size.z);
-      const scale = 1.2 / maxDim;
-      currentModel.scale.setScalar(scale);
+        // Center model
+        const box = new THREE.Box3().setFromObject(currentModel);
+        const center = box.getCenter(new THREE.Vector3());
+        currentModel.position.sub(center);
 
-      modelGroup.rotation.set(0, 0, 0);
-      modelGroup.scale.set(1, 1, 1);
+        // Scale to view
+        const size = box.getSize(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z);
+        const scale = 1.5 / maxDim;
+        currentModel.scale.setScalar(scale);
 
-      modelGroup.add(currentModel);
-      console.log("Model loaded:", file.name);
-    });
+        modelGroup.add(currentModel);
+        console.log("Loaded model:", file.name);
+      },
+      (err) => {
+        console.error("GLTF parse error:", err);
+      }
+    );
   };
 
-  reader.readAsArrayBuffer(file);
+  if (file.name.toLowerCase().endsWith(".glb")) {
+    reader.readAsArrayBuffer(file);
+  } else {
+    reader.readAsText(file);
+  }
 });
 
 clearBtn.addEventListener("click", () => {
@@ -199,7 +224,7 @@ clearBtn.addEventListener("click", () => {
 });
 
 /* =========================
-   RENDER LOOP
+   RENDER LOOP (XR-SAFE)
 ========================= */
 renderer.setAnimationLoop(() => {
   renderer.render(scene, camera);
